@@ -82,15 +82,19 @@ build_app() {
   log "building OhAndApp at ${name}"
   # The prior tree reuses the candidate's Rust build cache; cargo keys it by package path and revision, so only changed crates rebuild.
   if [ "${name}" = "prior" ] && [ -d "${repo_root}/target" ] && [ ! -e "${tree}/target" ]; then ln -s "${repo_root}/target" "${tree}/target"; fi
+  # The build output goes to build-${name}.log; the two timestamped lines around the generation go to the console (fd 3 is
+  # the console's stdout), so the generation time can be read from the job log (CI09).
   (
     cd "${tree}/ios"
+    log "generating the project at ${name}" >&3
     ./scripts/generate.sh
+    log "generated the project at ${name}" >&3
     xcodebuild build \
       -project OhAnd.xcodeproj -scheme OhAndApp -configuration Debug -sdk iphonesimulator \
       -destination "platform=iOS Simulator,id=${udid}" \
       -derivedDataPath "${work_dir}/derived-${name}" \
       CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
-  ) > "${evidence_dir}/build-${name}.log" 2>&1 || { tail -40 "${evidence_dir}/build-${name}.log" >&2; echo "build of ${name} failed" >&2; exit 1; }
+  ) 3>&1 > "${evidence_dir}/build-${name}.log" 2>&1 || { tail -40 "${evidence_dir}/build-${name}.log" >&2; echo "build of ${name} failed" >&2; exit 1; }
   [ -d "${work_dir}/derived-${name}/Build/Products/Debug-iphonesimulator/OhAnd.app" ]
 }
 build_app "${repo_root}" candidate
