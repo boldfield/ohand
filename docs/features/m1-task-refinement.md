@@ -5551,3 +5551,16 @@ Acceptance:
 Validation: `make check`, and the exact-head `ios.yml` run.
 
 Execution: Sonnet, escalate=true, independent Opus and gpt-5.6-sol review, required checks, separate automatic merger. Priority 928.
+
+#### CI09 amendment 1
+
+Coordinator, 2026-12-03, after five review rounds on PR #433. The code has been approved by one reviewer in each of the last two rounds and every check on head `ee01891d` is green; the open findings are both about evidence for criteria 3 and 4, and both are correct. No criterion is changed.
+
+1. **The upgrade job's generation time cannot be measured as the job stands.** `tools/release/simulator_upgrade_check.sh` runs `./scripts/generate.sh` inside its build function and sends the output to `build-prior.log` and `build-candidate.log`, which carry no timestamps; the console lines either side also bound the Xcode build. CI09 therefore also owns `tools/release/simulator_upgrade_check.sh`, for one purpose: a timestamped `log` line immediately before and immediately after each `generate.sh` call (for example "generating the project at <name>" and "generated the project at <name>"). Nothing else in that script changes, and no check, gate or time limit changes. If another job of `ios.yml` or `upgrade.yml` also generates inside a larger step with no line either side, the same two lines may be added to the script that step runs, and the PR names each such script.
+2. **Criterion 3 needs two attempts on one head, so this task no longer uses the checks gate.** It is set to `await_checks=false`, and the worker follows steps 2 to 5 of "Required checks for macOS workers" in AGENTS.md as written. The order is:
+   - delete the pull request's XcodeGen cache (`gh cache list`, then `gh cache delete <id>` for the `xcodegen-<version>-<digest>` key on `refs/pull/433/merge`) before pushing, so the first attempt on the new head is cold;
+   - push, wait for the exact-head `ios.yml` and `upgrade.yml` runs to pass (`gh run watch <id> --exit-status --interval 60`);
+   - rerun one job of each workflow that installs and generates (`gh run rerun --job <id>`) and wait for it, which gives the warm figure;
+   - state in the PR description, per job, the install and generation durations with the run, attempt and job each was read from: cold from attempt 1 of the jobs that found no cache, warm from the jobs that restored it and from the reruns. Every job that generates has a measured warm figure for install plus generation, and the description says whether each is under 30 seconds. A job over 30 seconds is reported as such and is a failure of criterion 3, not something to explain away.
+   - If the worker cannot delete the cache, it blocks the task saying so and the coordinator deletes it.
+3. **Evidence that expires.** Routine artifacts are kept two days. The description names the exact-head run whose `ios-evidence` and `upgrade-evidence` artifacts exist at submission. A reviewer who finds an artifact expired reruns that job on the same head (`gh run rerun --job <id>`), as AGENTS.md step 4 allows, and reads the fresh artifact; an expired artifact alone is not a finding against the change.
